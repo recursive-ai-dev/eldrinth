@@ -234,8 +234,8 @@ function getHurtScratch(mainCtx: CanvasRenderingContext2D): { canvas: HTMLCanvas
   if (existing !== undefined) return existing || null;
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
+  canvas.width = 96;
+  canvas.height = 96;
   const scratchCtx = canvas.getContext("2d");
   if (!scratchCtx || scratchCtx === mainCtx) {
     hurtScratches.set(mainCtx, false);
@@ -268,7 +268,7 @@ function drawEntitySprite(
   const size = Math.round(drawSize);
   const half = Math.round(size / 2);
   ctx.imageSmoothingEnabled = false;
-  if (hurtFlash && frame.sw <= 64 && frame.sh <= 64) {
+  if (hurtFlash && frame.sw <= 96 && frame.sh <= 96) {
     const scratch = getHurtScratch(ctx);
     if (scratch) {
       const sctx = scratch.ctx;
@@ -383,6 +383,13 @@ export interface RenderState {
   shakeMag: number;
   lastShakeX: number;
   lastShakeY: number;
+  /** Ambient weather / grade / bloom master toggle (travel preferences). */
+  atmosphere?: boolean;
+  quietInterface?: boolean;
+  /** Decaying combat impact flash, world-space. Render-only; never feeds simulation. */
+  impactFlash?: number;
+  impactX?: number;
+  impactY?: number;
 }
 
 const CHUNK_TILES = 16;
@@ -942,11 +949,19 @@ export function renderGame(g: RenderState) {
   drawProjectiles(g, ctx);
   stage("particles");
   drawParticles(g, ctx);
+  stage("impact");
+  drawImpactFlash(g, ctx);
   stage("texts");
   drawTexts(g, ctx);
   stage("overlay");
   ctx.restore();
 
+  stage("grade");
+  drawRegionGrade(g, ctx);
+  stage("bloom");
+  drawBloom(g, ctx);
+  stage("ambient");
+  drawAmbient(g, ctx);
   stage("lighting");
   drawLighting(g);
   stage("darkness");
@@ -2728,4 +2743,162 @@ function drawLighting(g: RenderState) {
   ctx.fillStyle = tg;
   ctx.fillRect(Math.max(0, px - tr), Math.max(0, py - tr), tr * 2, tr * 2);
   ctx.globalCompositeOperation = "source-over";
+}
+
+/* ------------------------- atmosphere & presentation ------------------------- */
+
+/** Master gate for ambient presentation: user toggle + quiet interface. */
+function atmosphereOn(g: RenderState): boolean {
+  return g.atmosphere !== false && !g.quietInterface;
+}
+
+/** Motion gate adds the OS reduced-motion preference on top of the master gate. */
+function motionOn(g: RenderState): boolean {
+  if (!atmosphereOn(g)) return false;
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+  return true;
+}
+
+const REGION_GRADE: Record<RegionBiome, { tint: string; glow: string }> = {
+  cinderwild: { tint: "rgba(122,52,24,0.10)", glow: "rgba(255,140,60,0.06)" },
+  moonlit: { tint: "rgba(26,62,84,0.12)", glow: "rgba(120,200,220,0.06)" },
+  starfall: { tint: "rgba(56,40,92,0.12)", glow: "rgba(160,120,220,0.06)" },
+};
+const OVERWORLD_GRADE = { tint: "rgba(24,34,26,0.08)", glow: "rgba(180,220,160,0.05)" };
+
+/** Static per-region colour grade + top light. Safe under reduced motion (no animation). */
+function drawRegionGrade(g: RenderState, ctx: CanvasRenderingContext2D) {
+  if (!atmosphereOn(g)) return;
+  const biome = regionBiomeForMap(g.map);
+  const grade = biome ? REGION_GRADE[biome] : OVERWORLD_GRADE;
+  ctx.save();
+  ctx.fillStyle = grade.tint;
+  ctx.fillRect(0, 0, g.cssW, g.cssH);
+  const gr = ctx.createLinearGradient(0, 0, 0, g.cssH);
+  gr.addColorStop(0, grade.glow);
+  gr.addColorStop(0.5, "rgba(0,0,0,0)");
+  gr.addColorStop(1, "rgba(0,0,0,0.10)");
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, 0, g.cssW, g.cssH);
+  ctx.restore();
+}
+
+const bloomScratches = new WeakMap<CanvasRenderingContext2D, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | false>();
+
+function getBloomScratch(mainCtx: CanvasRenderingContext2D): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  const existing = bloomScratches.get(mainCtx);
+  if (existing !== undefined) return existing || null;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 4;
+  canvas.height = 4;
+  const scratchCtx = canvas.getContext("2d");
+  if (!scratchCtx || scratchCtx === mainCtx) {
+    bloomScratches.set(mainCtx, false);
+    return null;
+  }
+  const entry = { canvas, ctx: scratchCtx };
+  bloomScratches.set(mainCtx, entry);
+  return entry;
+}
+
+/**
+ * Cheap quarter-res bloom: downscale the composited frame, then add it back
+ * blurred with "lighter". One bounded scratch canvas per context; no per-frame
+ * allocation. Highlights spread into a glow while darks contribute almost nothing.
+ */
+function drawBloom(g: RenderState, ctx: CanvasRenderingContext2D) {
+  if (!atmosphereOn(g)) return;
+  const scratch = getBloomScratch(ctx);
+  if (!scratch) return;
+  const src = ctx.canvas;
+  const w = Math.max(1, Math.floor((g.cssW * g.dpr) / 4));
+  const h = Math.max(1, Math.floor((g.cssH * g.dpr) / 4));
+  if (scratch.canvas.width !== w) scratch.canvas.width = w;
+  if (scratch.canvas.height !== h) scratch.canvas.height = h;
+  const s = scratch.ctx;
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  s.globalCompositeOperation = "source-over";
+  s.globalAlpha = 1;
+  s.clearRect(0, 0, w, h);
+  s.imageSmoothingEnabled = true;
+  s.drawImage(src, 0, 0, src.width, src.height, 0, 0, w, h);
+  ctx.save();
+  ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.22;
+  ctx.imageSmoothingEnabled = true;
+  const canFilter = typeof ctx.filter === "string";
+  if (canFilter) ctx.filter = "blur(3px) brightness(1.35)";
+  ctx.drawImage(scratch.canvas, 0, 0, w, h, 0, 0, g.cssW, g.cssH);
+  if (canFilter) ctx.filter = "none";
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.imageSmoothingEnabled = false;
+  ctx.restore();
+}
+
+/** Stable per-index pseudo-random in [0,1); no global entropy so ambience is repeatable. */
+function ambientRand(n: number): number {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+interface AmbientStyle { color: string; driftX: number; driftY: number; w: number; h: number; twinkle: boolean }
+const AMBIENT_STYLE: Record<RegionBiome, AmbientStyle> = {
+  cinderwild: { color: "255,170,90", driftX: 6, driftY: -14, w: 2, h: 1, twinkle: true },
+  moonlit: { color: "185,223,255", driftX: 16, driftY: 4, w: 1, h: 4, twinkle: false },
+  starfall: { color: "219,204,255", driftX: 3, driftY: 6, w: 1, h: 1, twinkle: true },
+};
+const OVERWORLD_AMBIENT: AmbientStyle = { color: "185,229,192", driftX: 5, driftY: -4, w: 1, h: 1, twinkle: true };
+
+/**
+ * Canvas ambient weather in screen space, drawn before lighting/darkness so the
+ * lantern and fortress darkness modulate it. Slight camera parallax keeps it
+ * attached to the world rather than the viewport.
+ */
+function drawAmbient(g: RenderState, ctx: CanvasRenderingContext2D) {
+  if (!motionOn(g)) return;
+  const biome = regionBiomeForMap(g.map);
+  const style = biome ? AMBIENT_STYLE[biome] : OVERWORLD_AMBIENT;
+  const t = g.time;
+  const count = 40;
+  const parX = (g.cam.x * 0.15) % g.cssW;
+  const parY = (g.cam.y * 0.15) % g.cssH;
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const rx = ambientRand(i * 3 + 1);
+    const ry = ambientRand(i * 7 + 2);
+    const speed = 0.5 + ambientRand(i * 11 + 3);
+    let x = (rx * g.cssW + t * style.driftX * speed - parX) % g.cssW;
+    let y = (ry * g.cssH + t * style.driftY * speed - parY) % g.cssH;
+    if (x < 0) x += g.cssW;
+    if (y < 0) y += g.cssH;
+    let alpha = 0.35;
+    if (style.twinkle) alpha = 0.18 + 0.3 * (0.5 + 0.5 * Math.sin(t * 2 + i * 1.7));
+    ctx.fillStyle = `rgba(${style.color},${alpha.toFixed(3)})`;
+    ctx.fillRect(Math.round(x), Math.round(y), style.w, style.h);
+  }
+  ctx.restore();
+}
+
+/** Brief additive impact flash at the last landed hit. Render-only combat juice. */
+function drawImpactFlash(g: RenderState, ctx: CanvasRenderingContext2D) {
+  const f = g.impactFlash ?? 0;
+  if (f <= 0 || g.quietInterface) return;
+  const x = g.impactX ?? 0;
+  const y = g.impactY ?? 0;
+  if (!inView(g, x, y, 64)) return;
+  const a = Math.max(0, Math.min(1, f / 0.12));
+  const r = 18 + (1 - a) * 10;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(255,244,214,${(0.5 * a).toFixed(3)})`);
+  gr.addColorStop(1, "rgba(255,244,214,0)");
+  ctx.fillStyle = gr;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }

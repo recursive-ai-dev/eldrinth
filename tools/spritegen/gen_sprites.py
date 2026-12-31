@@ -561,7 +561,10 @@ def _apply_region_palette(image: Image.Image, region_palette: str | None) -> Ima
 
 
 def gen_animated(key: str, entry: dict) -> None:
-    size = entry.get("size")
+    # Characters bake at drawSize * CAMERA_ZOOM so the default 150% camera maps
+    # atlas pixels 1:1 to screen pixels instead of nearest-upsampling 1.5x.
+    is_character = entry["kind"] in ("human", "creature")
+    size = entry.get("size") or (48 if is_character else None)
     gen_kwargs = {"size": size} if size else {}
     gen = get_generator(entry["kind"], **gen_kwargs)
     generator_options = {
@@ -571,7 +574,7 @@ def gen_animated(key: str, entry: dict) -> None:
     }
     actions = entry.get("anims", ["walk"])
     directions = entry.get("directions", DIRECTIONS)
-    frames_count = entry.get("frames", FRAMES)
+    frames_count = entry.get("frames", 6 if is_character else FRAMES)
     cell_w, cell_h = gen.size
     sheet = Image.new("RGBA", (cell_w * frames_count, cell_h * len(actions) * len(directions)), (0, 0, 0, 0))
     hashes: dict[str, list[str]] = {}

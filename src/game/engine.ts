@@ -735,6 +735,10 @@ export class Game {
   autoPause = true;
   screenShake = true;
   quietInterface = false;
+  atmosphere = true;
+  impactFlash = 0;
+  impactX = 0;
+  impactY = 0;
   onBlur = () => {
     if (this.autoPause && this.initialized && !this.ended && !this.paused && !this.journalOpen && !this.dialogue) this.setPaused(true);
   };
@@ -806,6 +810,7 @@ export class Game {
       this.update(dt);
     }
     if (this.advanceLock > 0) this.advanceLock = Math.max(0, this.advanceLock - dt);
+    if (this.impactFlash > 0) this.impactFlash = Math.max(0, this.impactFlash - dt);
     this.hudAccum += dt;
     if (this.hudAccum >= 0.1) {
       this.hudAccum = 0;
@@ -1116,6 +1121,10 @@ export class Game {
     const hx = e.x - dx * e.r;
     const hy = e.y - dy * e.r;
     this.burst(hx, hy, "#ffe9a8", 8);
+    this.ring(hx, hy, "rgba(255,242,194,0.8)");
+    this.impactFlash = 0.12;
+    this.impactX = hx;
+    this.impactY = hy;
     this.addText(hx, hy, String(dmg), "#fff2c2", 14);
     this.shake(e.type === "boss" ? 5 : 3);
     if (e.hp <= 0) this.killEnemy(e);
@@ -1149,6 +1158,10 @@ export class Game {
     if (p.invuln > 0 || p.dashing || this.ended || p.dying > 0) return;
     if (dmg > 0 && tryParry(p, fx, fy)) {
       this.burst(p.x, p.y, "#ffe0a0", 18);
+      this.ring(p.x, p.y, "rgba(255,224,160,0.9)");
+      this.impactFlash = 0.12;
+      this.impactX = p.x;
+      this.impactY = p.y;
       this.addText(p.x, p.y - 24, "PARRY", "#ffe0a0", 17);
       this.msg("A breath stolen back. Strike within two seconds.");
       return;

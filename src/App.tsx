@@ -193,6 +193,7 @@ export default function App() {
     if (gameRef.current) {
       gameRef.current.autoPause = next.autoPause;
       gameRef.current.screenShake = next.screenShake;
+      gameRef.current.atmosphere = next.atmosphere;
       if (!next.screenShake) gameRef.current.shakeMag = 0;
     }
   }, []);
@@ -307,7 +308,7 @@ export default function App() {
           difficulty={difficulty}
           // A fresh engine starts with its journal closed; match it, or a journal
           // left open when the previous engine crashed covers a live world.
-          onReady={(g) => { gameRef.current = g; lastRegionRef.current = null; setRegionArrival(null); g.setCameraZoom(preferences.cameraZoom); g.autoPause = travelPreferences.autoPause; g.screenShake = travelPreferences.screenShake; g.quietInterface = preferences.quietInterface; setJournalOpen(false); setAtlasOpen(false); setPinnedId(null); setLastSavedAt(null); }}
+          onReady={(g) => { gameRef.current = g; lastRegionRef.current = null; setRegionArrival(null); g.setCameraZoom(preferences.cameraZoom); g.autoPause = travelPreferences.autoPause; g.screenShake = travelPreferences.screenShake; g.atmosphere = travelPreferences.atmosphere; g.quietInterface = preferences.quietInterface; setJournalOpen(false); setAtlasOpen(false); setPinnedId(null); setLastSavedAt(null); }}
           onDispose={(g) => { if (gameRef.current === g) gameRef.current = null; }}
         />
       )}

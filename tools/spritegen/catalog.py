@@ -75,27 +75,27 @@ CATALOG = {
     "enemy.boss": {
         "kind": "creature", "archetype": "biped", "seed": "eldrinth-boss-01",
         "color_seed": 2, "palette": "corrupted_flesh",
-        "anims": ["idle", "walk", "attack", "cast", "hurt", "death"], "size": 64,
+        "anims": ["idle", "walk", "attack", "cast", "hurt", "death"], "size": 96,
     },
     # Regional elite sentinels / fortress wardens (distinct silhouettes & palettes)
     "enemy.warden.old-lands": {
         "kind": "creature", "archetype": "golem", "seed": "eldrinth-warden-old-lands-05",
-        "palette": "sacred_gold", "size": 40,
+        "palette": "sacred_gold", "size": 60,
         "anims": ["idle", "walk", "attack", "cast", "hurt", "death"],
     },
     "enemy.warden.cinderwild": {
         "kind": "creature", "archetype": "biped", "seed": "eldrinth-warden-cinderwild-05",
-        "palette": "volcanic_ember", "size": 40,
+        "palette": "volcanic_ember", "size": 60,
         "anims": ["idle", "walk", "attack", "cast", "hurt", "death"],
     },
     "enemy.warden.moonlit-coast": {
         "kind": "creature", "archetype": "tentacle", "seed": "eldrinth-warden-moonlit-coast-01",
-        "palette": "spire_anima", "size": 40,
+        "palette": "spire_anima", "size": 60,
         "anims": ["idle", "walk", "attack", "cast", "hurt", "death"],
     },
     "enemy.warden.starfall-moors": {
         "kind": "creature", "archetype": "winged", "seed": "eldrinth-warden-starfall-moors-03",
-        "palette": "magic", "size": 40,
+        "palette": "magic", "size": 60,
         "anims": ["idle", "walk", "attack", "cast", "hurt", "death"],
     },
     # Pickups & world props
